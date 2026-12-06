@@ -340,6 +340,11 @@ public final class AhSellMod implements ClientModInitializer {
                 }
                 int totalForThisSlot = Math.min(amount, existing.getCount() + available);
                 if (totalForThisSlot <= existing.getCount()) {
+                    if (existing.getCount() > 0 && CONFIG.allowPartialLastStack) {
+                        preparedSlots.add(slot);
+                        prepareIndex++;
+                        continue;
+                    }
                     phase = Phase.SELL;
                     break;
                 }
