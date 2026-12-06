@@ -33,18 +33,14 @@ public final class AhSellMod implements ClientModInitializer {
     private static int ticksSinceAction;
     private static Object activeLevel;
     private static String status = "Gestoppt";
-
     private static List<Integer> selectedSlots = List.of();
     private static final List<Integer> preparedSlots = new ArrayList<>();
     private static int prepareIndex;
     private static int sellIndex;
     private static Phase phase = Phase.PREPARE;
-
-    // Cursor-based stack assembly state. Every click is sent on a separate tick.
     private static int assemblyDestSlot = -1;
     private static int assemblyTargetCount;
     private static int assemblySourceMenuSlot = -1;
-
     private static Item resolvedTarget;
     private static boolean sendSellCommandNextTick;
     private static boolean awaitingSale;
@@ -100,7 +96,6 @@ public final class AhSellMod implements ClientModInitializer {
     public static void stop(String reason, boolean notify) {
         boolean wasRunning = running;
         Minecraft client = Minecraft.getInstance();
-        // If a stack is on the cursor, try to put it back into the source slot before stopping.
         if (client.player != null && assemblySourceMenuSlot >= 0
                 && !client.player.inventoryMenu.getCarried().isEmpty()) {
             client.gameMode.handleContainerInput(client.player.inventoryMenu.containerId,
@@ -130,12 +125,9 @@ public final class AhSellMod implements ClientModInitializer {
         ticksSinceAction = 0;
     }
 
-    private static boolean isPrepared(int hotbarSlot) {
-        return preparedSlots.contains(hotbarSlot);
-    }
+    private static boolean isPrepared(int hotbarSlot) { return preparedSlots.contains(hotbarSlot); }
 
-    // Only sell plain vanilla stacks. Custom names, enchantments, lore and other
-    // non-default components must not be silently listed as ordinary items.
+    // Only default, unmodified item stacks are eligible for sale.
     private static boolean isPlainTarget(ItemStack stack, Item target) {
         return !stack.isEmpty() && stack.getItem() == target
                 && ItemStack.isSameItemSameComponents(stack, new ItemStack(target));
@@ -144,21 +136,18 @@ public final class AhSellMod implements ClientModInitializer {
     private static int countAvailable(LocalPlayer player, Item target, int destinationSlot) {
         int total = 0;
         for (int i = 0; i < 36; i++) {
-            if (i == destinationSlot) continue;
-            if (i < 9 && isPrepared(i)) continue;
+            if (i == destinationSlot || (i < 9 && isPrepared(i))) continue;
             ItemStack stack = player.getInventory().getItem(i);
             ItemStack destination = destinationSlot >= 0
                     ? player.getInventory().getItem(destinationSlot) : ItemStack.EMPTY;
             if (isPlainTarget(stack, target)
-                    && (destination.isEmpty() || ItemStack.isSameItemSameComponents(stack, destination))) {
+                    && (destination.isEmpty() || ItemStack.isSameItemSameComponents(stack, destination)))
                 total += stack.getCount();
-            }
         }
         return total;
     }
 
     private static int findSource(LocalPlayer player, Item target, int destinationSlot) {
-        // Prefer main inventory, then other hotbar slots. Prepared slots are reserved for selling.
         for (int i = 9; i < 36; i++) {
             ItemStack stack = player.getInventory().getItem(i);
             ItemStack destination = player.getInventory().getItem(destinationSlot);
@@ -169,7 +158,7 @@ public final class AhSellMod implements ClientModInitializer {
             if (i == destinationSlot || isPrepared(i)) continue;
             ItemStack stack = player.getInventory().getItem(i);
             ItemStack destination = player.getInventory().getItem(destinationSlot);
-            if (!stack.isEmpty() && stack.getItem() == target
+            if (isPlainTarget(stack, target)
                     && (destination.isEmpty() || ItemStack.isSameItemSameComponents(stack, destination))) return i;
         }
         return -1;
@@ -177,7 +166,7 @@ public final class AhSellMod implements ClientModInitializer {
 
     private static void finishAssembly(LocalPlayer player) {
         if (!preparedSlots.contains(assemblyDestSlot)) preparedSlots.add(assemblyDestSlot);
-        status = "Slot " + (assemblyDestSlot + 1) + " vorbereitet (" + assemblyTargetCount + ")";
+        status = "Slot " + (assemblyDestSlot + 1) + " bereit (" + assemblyTargetCount + ")";
         assemblyDestSlot = -1;
         assemblySourceMenuSlot = -1;
         assemblyTargetCount = 0;
@@ -190,52 +179,44 @@ public final class AhSellMod implements ClientModInitializer {
         ItemStack destination = player.getInventory().getItem(assemblyDestSlot);
 
         if (!cursor.isEmpty() && !isPlainTarget(cursor, target)) {
-            stop("Fremdes Item auf dem Cursor – bitte Inventar prüfen", true);
+            stop("Fremdes Item auf dem Cursor – Inventar prüfen", true);
             return true;
         }
-
         if (destination.getCount() >= assemblyTargetCount && !cursor.isEmpty() && assemblySourceMenuSlot >= 0) {
-            // The requested amount is in the destination; put the unused remainder back.
             click(client, player, assemblySourceMenuSlot, 0);
             assemblySourceMenuSlot = -1;
             return true;
         }
-        if (destination.getCount() >= assemblyTargetCount || (cursor.isEmpty() && assemblySourceMenuSlot < 0
-                && destination.getCount() > 0 && destination.getItem() != target)) {
+        if (destination.getCount() >= assemblyTargetCount) {
             finishAssembly(player);
             return true;
         }
 
         if (cursor.isEmpty()) {
-            if (assemblySourceMenuSlot >= 0) assemblySourceMenuSlot = -1;
+            assemblySourceMenuSlot = -1;
             int source = findSource(player, target, assemblyDestSlot);
             if (source < 0) {
-                if (destination.getItem() == target && destination.getCount() > 0
-                        && CONFIG.allowPartialLastStack) {
+                if (isPlainTarget(destination, target) && CONFIG.allowPartialLastStack) {
                     assemblyTargetCount = destination.getCount();
                     finishAssembly(player);
                 } else {
                     assemblyDestSlot = -1;
                     assemblySourceMenuSlot = -1;
                     phase = Phase.SELL;
-                    status = "Nicht genug Items für den nächsten vollständigen Stack";
+                    status = "Nicht genug Items für einen vollständigen Stack";
                 }
                 return true;
             }
             assemblySourceMenuSlot = menuSlotForInventoryIndex(source);
             click(client, player, assemblySourceMenuSlot, 0);
-            status = "Nehme Items aus Inventar-Slot " + (source + 1);
+            status = "Inventar wird sortiert ...";
             return true;
         }
-
         if (destination.getCount() < assemblyTargetCount) {
-            click(client, player, 36 + assemblyDestSlot, 1); // right click moves exactly one item
-            status = "Bereite Hotbar-Slot " + (assemblyDestSlot + 1) + " vor: "
-                    + (destination.getCount() + 1) + "/" + assemblyTargetCount;
+            click(client, player, 36 + assemblyDestSlot, 1);
+            status = "Hotbar wird aufgefüllt ...";
             return true;
         }
-
-        // Target amount reached; return any remainder to the source slot we picked it up from.
         if (assemblySourceMenuSlot >= 0) {
             click(client, player, assemblySourceMenuSlot, 0);
             assemblySourceMenuSlot = -1;
@@ -255,17 +236,18 @@ public final class AhSellMod implements ClientModInitializer {
 
         final int amount;
         final List<Integer> slots;
+        final BigDecimal price;
         try {
             amount = CONFIG.stackAmount;
-            BigDecimal price = new BigDecimal(CONFIG.price.trim());
-            if (price.signum() <= 0) throw new IllegalArgumentException("Preis muss positiv sein");
+            price = new BigDecimal(CONFIG.price.trim());
+            if (price.signum() <= 0) throw new IllegalArgumentException();
             slots = AhSellConfig.parseHotbarSlots(CONFIG.hotbarSlots);
         } catch (Exception exception) {
-            stop("Ungültige Eingabe: Preis oder Hotbar-Slots prüfen", true);
+            stop("Ungültige Eingabe – Preis und Slots prüfen", true);
             return;
         }
         if (amount <= 0 || CONFIG.delayTicks < 0) {
-            stop("Stack-Anzahl muss positiv sein; Delay darf nicht negativ sein", true);
+            stop("Menge muss positiv sein; Delay darf nicht negativ sein", true);
             return;
         }
         Item target = resolvedTarget;
@@ -274,25 +256,26 @@ public final class AhSellMod implements ClientModInitializer {
             return;
         }
         if (amount > new ItemStack(target).getMaxStackSize()) {
-            stop("Die eingestellte Verkaufsmenge überschreitet die maximale Stack-Größe dieses Items", true);
+            stop("Verkaufsmenge überschreitet die maximale Stack-Größe", true);
             return;
         }
         if (player.containerMenu != player.inventoryMenu) {
-            stop("Anderes Inventar/Bestätigungsfenster geöffnet – sicherheitshalber gestoppt", true);
+            stop("Anderes Inventar oder Bestätigungsfenster geöffnet – gestoppt", true);
             return;
         }
         if (!player.inventoryMenu.getCarried().isEmpty() && assemblySourceMenuSlot < 0) {
-            stop("Cursor ist nicht leer – bitte erst Cursor-Inhalt ablegen", true);
+            stop("Cursor ist nicht leer – bitte Inhalt ablegen", true);
             return;
         }
         if (ticksSinceAction++ < CONFIG.delayTicks) return;
 
+        // Slot selection is sent first; command is deliberately delayed until a later tick.
         if (sendSellCommandNextTick) {
-            player.connection.sendCommand("ah sell " + new BigDecimal(CONFIG.price.trim()).stripTrailingZeros().toPlainString());
+            player.connection.sendCommand("ah sell " + price.stripTrailingZeros().toPlainString());
             sendSellCommandNextTick = false;
             awaitingSale = true;
             pendingTicks = 0;
-            status = "Verkaufsbefehl gesendet – warte auf Server-Bestätigung";
+            status = "Warte auf Verkaufsbestätigung ...";
             return;
         }
 
@@ -309,11 +292,9 @@ public final class AhSellMod implements ClientModInitializer {
                 pendingItem = null;
                 soldStacks++;
                 ticksSinceAction = 0;
-                status = "Verkauft: " + soldStacks + " – hole Nachschub";
+                status = "Verkauft: " + soldStacks;
             } else if (++pendingTicks > Math.max(100, CONFIG.delayTicks * 6)) {
                 stop("Verkauf nicht bestätigt – Stack blieb unverändert", true);
-            } else {
-                status = "Warte auf Server-Bestätigung ...";
             }
             return;
         }
@@ -326,29 +307,22 @@ public final class AhSellMod implements ClientModInitializer {
         if (phase == Phase.PREPARE) {
             while (prepareIndex < slots.size()) {
                 int slot = slots.get(prepareIndex);
-                if (isPrepared(slot)) {
-                    prepareIndex++;
-                    continue;
-                }
+                if (isPrepared(slot)) { prepareIndex++; continue; }
                 ItemStack existing = player.getInventory().getItem(slot);
                 if (!existing.isEmpty() && !isPlainTarget(existing, target)) {
                     if (CONFIG.stopOnWrongItem) {
-                        stop("Hotbar-Slot " + (slot + 1) + " ist mit einem anderen Item belegt", true);
+                        stop("Hotbar-Slot " + (slot + 1) + " ist belegt", true);
                         return;
                     }
                     prepareIndex++;
-                    continue; // never overwrite an occupied slot
+                    continue;
                 }
                 if (!CONFIG.fillHotbar) {
-                    if (isPlainTarget(existing, target) && existing.getCount() == amount) {
-                        preparedSlots.add(slot);
-                    }
+                    if (isPlainTarget(existing, target) && existing.getCount() == amount) preparedSlots.add(slot);
                     prepareIndex++;
                     continue;
                 }
                 if (existing.getCount() > amount) {
-                    // Move the oversized stack into an empty main-inventory slot first.
-                    // The configured hotbar slot then becomes the destination for an exact split.
                     int emptyInventorySlot = -1;
                     for (int inventorySlot = 9; inventorySlot < 36; inventorySlot++) {
                         if (player.getInventory().getItem(inventorySlot).isEmpty()) {
@@ -360,7 +334,7 @@ public final class AhSellMod implements ClientModInitializer {
                         client.gameMode.handleContainerInput(player.inventoryMenu.containerId,
                                 emptyInventorySlot, slot, ContainerInput.SWAP, player);
                         ticksSinceAction = 0;
-                        status = "Verschiebe großen Stack zum Aufteilen ins Inventar";
+                        status = "Stack wird zum Aufteilen verschoben";
                         return;
                     }
                     prepareIndex++;
@@ -371,7 +345,6 @@ public final class AhSellMod implements ClientModInitializer {
                     prepareIndex++;
                     continue;
                 }
-
                 int available = countAvailable(player, target, slot);
                 int wanted = amount - existing.getCount();
                 if (available < wanted && !CONFIG.allowPartialLastStack) {
@@ -391,7 +364,7 @@ public final class AhSellMod implements ClientModInitializer {
                 assemblyDestSlot = slot;
                 assemblyTargetCount = totalForThisSlot;
                 assemblySourceMenuSlot = -1;
-                status = "Verteile Items auf Hotbar-Slot " + (slot + 1);
+                status = "Hotbar wird vorbereitet ...";
                 return;
             }
             if (prepareIndex >= slots.size()) phase = Phase.SELL;
@@ -402,10 +375,7 @@ public final class AhSellMod implements ClientModInitializer {
                 int slot = slots.get((sellIndex + offset) % slots.size());
                 if (!isPrepared(slot)) continue;
                 ItemStack stack = player.getInventory().getItem(slot);
-                if (!isPlainTarget(stack, target)) {
-                    preparedSlots.remove(Integer.valueOf(slot));
-                    continue;
-                }
+                if (!isPlainTarget(stack, target)) { preparedSlots.remove(Integer.valueOf(slot)); continue; }
                 if (stack.getCount() > amount || (!CONFIG.allowPartialLastStack && stack.getCount() != amount)) {
                     preparedSlots.remove(Integer.valueOf(slot));
                     continue;
@@ -416,19 +386,13 @@ public final class AhSellMod implements ClientModInitializer {
                 pendingCount = stack.getCount();
                 sendSellCommandNextTick = true;
                 ticksSinceAction = 0;
-                status = "Hotbar-Slot " + (slot + 1) + " ausgewählt – warte vor Verkauf";
+                status = "Slot " + (slot + 1) + " ausgewählt ...";
                 return;
             }
-
-            // No prepared stack remains. Try preparing another configured slot; otherwise finish.
             int remainingItems = countAvailable(player, target, -1);
-            boolean canPrepareAnother = remainingItems >= amount
-                    || (CONFIG.allowPartialLastStack && remainingItems > 0);
-            if (canPrepareAnother && prepareIndex < slots.size()) {
-                phase = Phase.PREPARE;
-            } else {
-                stop("Fertig – keine weitere Verkaufsmenge vorhanden", true);
-            }
+            boolean canPrepareAnother = remainingItems >= amount || (CONFIG.allowPartialLastStack && remainingItems > 0);
+            if (canPrepareAnother && prepareIndex < slots.size()) phase = Phase.PREPARE;
+            else stop("Fertig – keine weitere Verkaufsmenge vorhanden", true);
         }
     }
 }
