@@ -131,9 +131,9 @@ public final class AhSellMod implements ClientModInitializer {
             ItemStack candidate = player.getInventory().getItem(inv);
             if (candidate.getItem() == target && candidate.getCount() == amount) {
                 if (inv < 9 && !player.getInventory().getItem(hand).isEmpty()) return;
-                client.gameMode.handleInventoryMouseClick(
-                        player.inventoryMenu.containerId, inv, hand, ClickType.SWAP, player);
-                player.getInventory().selected = hand;
+                client.gameMode.handleContainerInput(
+                        player.inventoryMenu.containerId, inv, hand, ContainerInput.SWAP, player);
+                player.getInventory().setSelectedSlot(hand);
                 ticksSinceAction = 0;
                 return;
             }
