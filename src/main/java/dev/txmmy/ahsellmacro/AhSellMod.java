@@ -1,16 +1,17 @@
 package dev.txmmy.ahsellmacro;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,16 +20,23 @@ public final class AhSellMod implements ClientModInitializer {
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     public static AhSellConfig CONFIG;
     private static KeyMapping openMenuKey;
+    private static final KeyMapping.Category CATEGORY =
+            KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
     private static boolean running;
     private static int soldStacks;
     private static int ticksSinceAction;
+    private static Object activeLevel;
     private static String status = "Gestoppt";
 
     @Override
     public void onInitializeClient() {
         CONFIG = AhSellConfig.load();
-        openMenuKey = KeyBindingHelper.registerKeyBinding(
-                new KeyMapping("key.ahsellmacro.open_menu", GLFW.GLFW_KEY_O, "category.ahsellmacro"));
+        openMenuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.ahsellmacro.open_menu",
+                InputConstants.Type.KEYSYM,
+                InputConstants.KEY_O,
+                CATEGORY
+        ));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openMenuKey.consumeClick()) {
                 if (client.screen == null) client.setScreen(new AhSellScreen());
@@ -46,6 +54,7 @@ public final class AhSellMod implements ClientModInitializer {
         CONFIG.save();
         soldStacks = 0;
         ticksSinceAction = 0;
+        activeLevel = Minecraft.getInstance().level;
         running = true;
         status = "Läuft";
     }
@@ -54,16 +63,19 @@ public final class AhSellMod implements ClientModInitializer {
         boolean wasRunning = running;
         running = false;
         ticksSinceAction = 0;
+        activeLevel = null;
         status = reason;
         Minecraft client = Minecraft.getInstance();
-        if (notify && wasRunning && client.player != null)
+        if (notify && wasRunning && client.player != null) {
             client.player.displayClientMessage(Component.literal("[ahsellmacro] " + reason), false);
+        }
     }
 
     private static void tick(Minecraft client) {
         if (!running) return;
         LocalPlayer player = client.player;
-        if (player == null || client.level == null || player.isDeadOrDying()) {
+        if (player == null || client.level == null || player.isDeadOrDying()
+                || client.level != activeLevel) {
             stop("Automatisch gestoppt (Tod, Disconnect oder Weltwechsel)", false);
             return;
         }
@@ -93,8 +105,9 @@ public final class AhSellMod implements ClientModInitializer {
         ItemStack held = player.getInventory().getItem(hand);
         if (!held.isEmpty()) {
             if (held.getItem() != target || held.getCount() != amount) {
-                if (CONFIG.stopOnWrongItem)
+                if (CONFIG.stopOnWrongItem) {
                     stop("Falsches Item oder falsche Stackgröße im Verkaufs-Slot", true);
+                }
                 return;
             }
             player.getInventory().selected = hand;
