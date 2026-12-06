@@ -1,7 +1,7 @@
 package dev.txmmy.ahsellmacro;
 
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.network.chat.Component;
 import java.util.Locale;
@@ -14,12 +14,13 @@ public final class ItemFinder {
         String name = input.trim();
         if (name.contains(":")) {
             try {
-                ResourceLocation id = ResourceLocation.parse(name);
+                Identifier id = Identifier.parse(name);
                 return BuiltInRegistries.ITEM.containsKey(id) ? BuiltInRegistries.ITEM.getValue(id) : null;
             } catch (Exception ignored) {
                 return null;
             }
         }
+
         String wanted = name.toLowerCase(Locale.ROOT);
         for (Item item : BuiltInRegistries.ITEM) {
             String translated = Component.translatable(item.getDescriptionId()).getString();
