@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "ahsellmacro",
-  "version": "BETA",
+  "version": "${version}",
   "name": "ahsellmacro",
   "description": "Client-side configurable auction-house selling helper.",
   "environment": "client",
