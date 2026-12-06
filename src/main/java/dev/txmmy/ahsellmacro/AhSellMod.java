@@ -36,6 +36,7 @@ public final class AhSellMod implements ClientModInitializer {
     private static List<Integer> selectedSlots = List.of();
     private static final List<Integer> preparedSlots = new ArrayList<>();
     private static int prepareIndex;
+    private static int sellIndex;
     private static Phase phase = Phase.PREPARE;
 
     // Cursor-based stack assembly state. Every click is sent on a separate tick.
@@ -79,6 +80,7 @@ public final class AhSellMod implements ClientModInitializer {
         assemblyDestSlot = -1;
         assemblySourceMenuSlot = -1;
         prepareIndex = 0;
+        sellIndex = 0;
         phase = Phase.PREPARE;
         try {
             selectedSlots = AhSellConfig.parseHotbarSlots(CONFIG.hotbarSlots);
@@ -275,6 +277,7 @@ public final class AhSellMod implements ClientModInitializer {
                 preparedSlots.remove(Integer.valueOf(pendingSlot));
                 int oldIndex = selectedSlots.indexOf(pendingSlot);
                 prepareIndex = Math.max(0, oldIndex);
+                if (!selectedSlots.isEmpty()) sellIndex = (Math.max(0, oldIndex) + 1) % selectedSlots.size();
                 phase = Phase.PREPARE;
                 pendingSlot = -1;
                 pendingItem = null;
@@ -358,7 +361,8 @@ public final class AhSellMod implements ClientModInitializer {
         }
 
         if (phase == Phase.SELL) {
-            for (int slot : slots) {
+            for (int offset = 0; offset < slots.size(); offset++) {
+                int slot = slots.get((sellIndex + offset) % slots.size());
                 if (!isPrepared(slot)) continue;
                 ItemStack stack = player.getInventory().getItem(slot);
                 if (stack.isEmpty() || stack.getItem() != target) {
