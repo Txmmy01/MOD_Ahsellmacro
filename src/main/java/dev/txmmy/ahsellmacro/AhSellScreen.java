@@ -6,10 +6,11 @@ import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import java.math.BigDecimal;
 
 public final class AhSellScreen extends Screen {
     private EditBox itemName, stackAmount, price, delayTicks, hotbarSlots;
-    private Checkbox stopOnWrongItem, allowPartialLastStack;
+    private Checkbox stopOnWrongItem, allowPartialLastStack, fillHotbar;
 
     public AhSellScreen() { super(Component.literal("ahsellmacro")); }
 
@@ -26,7 +27,12 @@ public final class AhSellScreen extends Screen {
                 c.hotbarSlots == null || c.hotbarSlots.isBlank() ? "1-3" : c.hotbarSlots);
         y += 23;
 
-        stopOnWrongItem = Checkbox.builder(Component.literal("Bei belegten Slots stoppen"), font)
+        fillHotbar = Checkbox.builder(Component.literal("Hotbar automatisch aus Inventar auffüllen"), font)
+                .pos(left, y).selected(c.fillHotbar).build();
+        addRenderableWidget(fillHotbar);
+        y += 21;
+
+        stopOnWrongItem = Checkbox.builder(Component.literal("Bei fremdem Item im Ziel-Slot stoppen"), font)
                 .pos(left, y).selected(c.stopOnWrongItem).build();
         addRenderableWidget(stopOnWrongItem);
         y += 21;
@@ -64,10 +70,10 @@ public final class AhSellScreen extends Screen {
             c.delayTicks = parseInt(delayTicks.getValue());
             c.hotbarSlots = hotbarSlots.getValue().trim();
             AhSellConfig.parseHotbarSlots(c.hotbarSlots);
-            c.fillHotbar = true;
+            c.fillHotbar = fillHotbar.selected();
             c.stopOnWrongItem = stopOnWrongItem.selected();
             c.allowPartialLastStack = allowPartialLastStack.selected();
-            if (c.stackAmount <= 0 || c.delayTicks < 0 || Integer.parseInt(c.price) <= 0)
+            if (c.stackAmount <= 0 || c.delayTicks < 0 || new BigDecimal(c.price).signum() <= 0)
                 throw new IllegalArgumentException();
             return c;
         } catch (Exception e) {
