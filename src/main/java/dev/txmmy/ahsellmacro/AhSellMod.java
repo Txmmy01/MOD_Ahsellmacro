@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
@@ -63,7 +63,7 @@ public final class AhSellMod implements ClientModInitializer {
         status = reason;
         Minecraft client = Minecraft.getInstance();
         if (notify && wasRunning && client.player != null)
-            client.player.displayClientMessage(Component.literal("[ahsellmacro] " + reason), false);
+            client.player.sendSystemMessage(Component.literal("[ahsellmacro] " + reason));
     }
 
     private static void tick(Minecraft client) {
@@ -103,7 +103,7 @@ public final class AhSellMod implements ClientModInitializer {
                     stop("Falsches Item oder falsche Stackgröße im Verkaufs-Slot", true);
                 return;
             }
-            player.getInventory().selected = hand;
+            player.getInventory().setSelectedSlot(hand);
             player.connection.sendCommand("ah sell " + CONFIG.price.trim());
             soldStacks++;
             ticksSinceAction = 0;
@@ -117,8 +117,8 @@ public final class AhSellMod implements ClientModInitializer {
                 for (int inv = 9; inv < 36; inv++) {
                     ItemStack candidate = player.getInventory().getItem(inv);
                     if (candidate.getItem() == target && candidate.getCount() == amount) {
-                        client.gameMode.handleInventoryMouseClick(
-                                player.inventoryMenu.containerId, inv, hotbar, ClickType.SWAP, player);
+                        client.gameMode.handleContainerInput(
+                                player.inventoryMenu.containerId, inv, hotbar, ContainerInput.SWAP, player);
                         ticksSinceAction = 0;
                         return;
                     }
