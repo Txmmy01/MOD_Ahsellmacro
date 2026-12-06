@@ -18,7 +18,7 @@ jobs:
   build:
     name: Compile mod (Java 25)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Check out repository
@@ -30,13 +30,18 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      - name: Set up Gradle
+      - name: Set up Gradle 9.6.0
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.5.1'
+          gradle-version: '9.6.0'
+
+      - name: Verify toolchain
+        run: |
+          java -version
+          gradle --version
 
       - name: Build with Gradle
-        run: gradle --no-daemon --stacktrace build
+        run: gradle --no-daemon --refresh-dependencies --stacktrace build
 
       - name: Upload mod JAR
         if: success()
