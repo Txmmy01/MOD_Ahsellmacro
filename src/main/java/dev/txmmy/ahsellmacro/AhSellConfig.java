@@ -28,7 +28,7 @@ public final class AhSellConfig {
     public boolean fillHotbar = true;
     public boolean stopOnWrongItem = false;
     // If true, the final listing may contain fewer items than stackAmount.
-    public boolean allowPartialLastStack = true;
+    public boolean allowPartialLastStack = false;
 
     public static AhSellConfig load() {
         if (!Files.exists(FILE)) {
