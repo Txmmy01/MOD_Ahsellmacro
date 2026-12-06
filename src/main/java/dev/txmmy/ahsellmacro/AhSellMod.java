@@ -307,6 +307,22 @@ public final class AhSellMod implements ClientModInitializer {
                     continue; // never overwrite an occupied slot
                 }
                 if (existing.getCount() > amount) {
+                    // Move the oversized stack into an empty main-inventory slot first.
+                    // The configured hotbar slot then becomes the destination for an exact split.
+                    int emptyInventorySlot = -1;
+                    for (int inventorySlot = 9; inventorySlot < 36; inventorySlot++) {
+                        if (player.getInventory().getItem(inventorySlot).isEmpty()) {
+                            emptyInventorySlot = inventorySlot;
+                            break;
+                        }
+                    }
+                    if (emptyInventorySlot >= 0) {
+                        client.gameMode.handleContainerInput(player.inventoryMenu.containerId,
+                                emptyInventorySlot, slot, ContainerInput.SWAP, player);
+                        ticksSinceAction = 0;
+                        status = "Verschiebe großen Stack zum Aufteilen ins Inventar";
+                        return;
+                    }
                     prepareIndex++;
                     continue;
                 }
