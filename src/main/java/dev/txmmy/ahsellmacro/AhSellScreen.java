@@ -1,6 +1,6 @@
 package dev.txmmy.ahsellmacro;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
@@ -73,13 +73,12 @@ public final class AhSellScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        renderBackground(graphics, mouseX, mouseY, delta);
-        super.render(graphics, mouseX, mouseY, delta);
-        graphics.drawCenteredString(font, title, width / 2, height / 2 - 137, 0xFFFFFF);
-        graphics.drawString(font, "Status: " + AhSellMod.getStatus()
-                + " | Verkaufte Stacks: " + AhSellMod.getSoldStacks(),
-                width / 2 - 150, height / 2 + 119, 0xFFFFFF);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        super.extractRenderState(graphics, mouseX, mouseY, delta);
+        graphics.centeredText(font, title, width / 2, height / 2 - 137, 0xFFFFFFFF);
+        graphics.text(font, Component.literal("Status: " + AhSellMod.getStatus()
+                + " | Verkaufte Stacks: " + AhSellMod.getSoldStacks()),
+                width / 2 - 150, height / 2 + 119, 0xFFFFFFFF);
     }
 
     @Override
