@@ -15,6 +15,7 @@ import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -44,6 +45,8 @@ public final class AhSellMod implements ClientModInitializer {
     private static int assemblyTargetCount;
     private static int assemblySourceMenuSlot = -1;
 
+    private static Item resolvedTarget;
+    private static boolean sendSellCommandNextTick;
     private static boolean awaitingSale;
     private static int pendingSlot = -1;
     private static int pendingCount;
@@ -73,6 +76,8 @@ public final class AhSellMod implements ClientModInitializer {
         soldStacks = 0;
         ticksSinceAction = 0;
         awaitingSale = false;
+        sendSellCommandNextTick = false;
+        resolvedTarget = ItemFinder.getItemFromName(CONFIG.itemName);
         pendingSlot = -1;
         pendingItem = null;
         pendingTicks = 0;
@@ -104,6 +109,7 @@ public final class AhSellMod implements ClientModInitializer {
         running = false;
         ticksSinceAction = 0;
         awaitingSale = false;
+        sendSellCommandNextTick = false;
         pendingSlot = -1;
         pendingItem = null;
         assemblyDestSlot = -1;
@@ -244,7 +250,8 @@ public final class AhSellMod implements ClientModInitializer {
         final List<Integer> slots;
         try {
             amount = CONFIG.stackAmount;
-            Integer.parseInt(CONFIG.price.trim());
+            BigDecimal price = new BigDecimal(CONFIG.price.trim());
+            if (price.signum() <= 0) throw new IllegalArgumentException("Preis muss positiv sein");
             slots = AhSellConfig.parseHotbarSlots(CONFIG.hotbarSlots);
         } catch (Exception exception) {
             stop("Ungültige Eingabe: Preis oder Hotbar-Slots prüfen", true);
@@ -254,7 +261,7 @@ public final class AhSellMod implements ClientModInitializer {
             stop("Stack-Anzahl muss positiv sein; Delay darf nicht negativ sein", true);
             return;
         }
-        Item target = ItemFinder.getItemFromName(CONFIG.itemName);
+        Item target = resolvedTarget;
         if (target == null) {
             stop("Item nicht gefunden: " + CONFIG.itemName, true);
             return;
@@ -263,11 +270,24 @@ public final class AhSellMod implements ClientModInitializer {
             stop("Die eingestellte Verkaufsmenge überschreitet die maximale Stack-Größe dieses Items", true);
             return;
         }
+        if (player.containerMenu != player.inventoryMenu) {
+            stop("Anderes Inventar/Bestätigungsfenster geöffnet – sicherheitshalber gestoppt", true);
+            return;
+        }
         if (!player.inventoryMenu.getCarried().isEmpty() && assemblySourceMenuSlot < 0) {
             stop("Cursor ist nicht leer – bitte erst Cursor-Inhalt ablegen", true);
             return;
         }
         if (ticksSinceAction++ < CONFIG.delayTicks) return;
+
+        if (sendSellCommandNextTick) {
+            player.connection.sendCommand("ah sell " + new BigDecimal(CONFIG.price.trim()).stripTrailingZeros().toPlainString());
+            sendSellCommandNextTick = false;
+            awaitingSale = true;
+            pendingTicks = 0;
+            status = "Verkaufsbefehl gesendet – warte auf Server-Bestätigung";
+            return;
+        }
 
         if (awaitingSale) {
             ItemStack current = player.getInventory().getItem(pendingSlot);
@@ -305,8 +325,19 @@ public final class AhSellMod implements ClientModInitializer {
                 }
                 ItemStack existing = player.getInventory().getItem(slot);
                 if (!existing.isEmpty() && existing.getItem() != target) {
+                    if (CONFIG.stopOnWrongItem) {
+                        stop("Hotbar-Slot " + (slot + 1) + " ist mit einem anderen Item belegt", true);
+                        return;
+                    }
                     prepareIndex++;
                     continue; // never overwrite an occupied slot
+                }
+                if (!CONFIG.fillHotbar) {
+                    if (existing.getItem() == target && existing.getCount() == amount) {
+                        preparedSlots.add(slot);
+                    }
+                    prepareIndex++;
+                    continue;
                 }
                 if (existing.getCount() > amount) {
                     // Move the oversized stack into an empty main-inventory slot first.
@@ -373,14 +404,12 @@ public final class AhSellMod implements ClientModInitializer {
                     continue;
                 }
                 player.getInventory().setSelectedSlot(slot);
-                player.connection.sendCommand("ah sell " + CONFIG.price.trim());
-                awaitingSale = true;
                 pendingSlot = slot;
                 pendingItem = target;
                 pendingCount = stack.getCount();
-                pendingTicks = 0;
+                sendSellCommandNextTick = true;
                 ticksSinceAction = 0;
-                status = "Verkaufe Hotbar-Slot " + (slot + 1) + " (" + stack.getCount() + " Items)";
+                status = "Hotbar-Slot " + (slot + 1) + " ausgewählt – warte vor Verkauf";
                 return;
             }
 
