@@ -17,22 +17,22 @@ public final class AhSellConfig {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("ahsell.json");
 
     public String itemName = "";
-    public int stackAmount = 0;
+    // Number of items prepared per auction-house listing.
+    public int stackAmount = 64;
     public String price = "";
-    public int delayTicks = 0;
+    public int delayTicks = 2;
 
-    // 1-based hotbar slots; accepts values such as "1", "1-3" or "1,3,5".
-    public String hotbarSlots = "";
-    // Kept only to migrate older ahsell.json files (old UI used zero-based slots).
-    public int handSlot = 0;
-
+    // 1-based hotbar slots; accepts "1", "1-3" or "1,3,5".
+    public String hotbarSlots = "1-3";
+    public int handSlot = 0; // legacy config migration
     public boolean fillHotbar = true;
     public boolean stopOnWrongItem = false;
+    // If true, the final listing may contain fewer items than stackAmount.
+    public boolean allowPartialLastStack = true;
 
     public static AhSellConfig load() {
         if (!Files.exists(FILE)) {
             AhSellConfig config = new AhSellConfig();
-            config.hotbarSlots = "1";
             config.save();
             return config;
         }
@@ -45,20 +45,16 @@ public final class AhSellConfig {
             return loaded;
         } catch (Exception exception) {
             AhSellMod.LOGGER.error("Could not load ahsell.json", exception);
-            AhSellConfig config = new AhSellConfig();
-            config.hotbarSlots = "1";
-            return config;
+            return new AhSellConfig();
         }
     }
 
     public static List<Integer> parseHotbarSlots(String input) {
         if (input == null || input.isBlank()) throw new IllegalArgumentException("Slot-Auswahl fehlt");
-
         LinkedHashSet<Integer> slots = new LinkedHashSet<>();
         for (String part : input.split("[,;]")) {
             String token = part.trim();
             if (token.isEmpty()) throw new IllegalArgumentException("Leerer Slot-Eintrag");
-
             int dash = token.indexOf('-');
             if (dash >= 0) {
                 if (dash != token.lastIndexOf('-')) throw new IllegalArgumentException("Ungültiger Slot-Bereich: " + token);
@@ -69,8 +65,7 @@ public final class AhSellConfig {
                 for (int slot = first; slot <= last; slot++) slots.add(slot - 1);
             } else {
                 int slot = Integer.parseInt(token);
-                if (slot < 1 || slot > 9)
-                    throw new IllegalArgumentException("Hotbar-Slots müssen zwischen 1 und 9 liegen");
+                if (slot < 1 || slot > 9) throw new IllegalArgumentException("Hotbar-Slots müssen zwischen 1 und 9 liegen");
                 slots.add(slot - 1);
             }
         }
