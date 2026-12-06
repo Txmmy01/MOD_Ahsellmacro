@@ -32,14 +32,10 @@ public final class AhSellMod implements ClientModInitializer {
     public void onInitializeClient() {
         CONFIG = AhSellConfig.load();
         openMenuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.ahsellmacro.open_menu",
-                InputConstants.Type.KEYSYM,
-                InputConstants.KEY_O,
-                CATEGORY
-        ));
+                "key.ahsellmacro.open_menu", InputConstants.Type.KEYSYM, InputConstants.KEY_O, CATEGORY));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openMenuKey.consumeClick()) {
-                if (client.screen == null) client.setScreen(new AhSellScreen());
+                if (client.gui.screen() == null) client.gui.setScreen(new AhSellScreen());
             }
             tick(client);
         });
@@ -66,16 +62,14 @@ public final class AhSellMod implements ClientModInitializer {
         activeLevel = null;
         status = reason;
         Minecraft client = Minecraft.getInstance();
-        if (notify && wasRunning && client.player != null) {
+        if (notify && wasRunning && client.player != null)
             client.player.displayClientMessage(Component.literal("[ahsellmacro] " + reason), false);
-        }
     }
 
     private static void tick(Minecraft client) {
         if (!running) return;
         LocalPlayer player = client.player;
-        if (player == null || client.level == null || player.isDeadOrDying()
-                || client.level != activeLevel) {
+        if (player == null || client.level == null || player.isDeadOrDying() || client.level != activeLevel) {
             stop("Automatisch gestoppt (Tod, Disconnect oder Weltwechsel)", false);
             return;
         }
@@ -99,15 +93,14 @@ public final class AhSellMod implements ClientModInitializer {
             stop("Item nicht gefunden: " + CONFIG.itemName, true);
             return;
         }
-
         if (ticksSinceAction++ < CONFIG.delayTicks) return;
+
         int hand = CONFIG.handSlot;
         ItemStack held = player.getInventory().getItem(hand);
         if (!held.isEmpty()) {
             if (held.getItem() != target || held.getCount() != amount) {
-                if (CONFIG.stopOnWrongItem) {
+                if (CONFIG.stopOnWrongItem)
                     stop("Falsches Item oder falsche Stackgröße im Verkaufs-Slot", true);
-                }
                 return;
             }
             player.getInventory().selected = hand;
