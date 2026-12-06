@@ -8,8 +8,8 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 public final class AhSellScreen extends Screen {
-    private EditBox itemName, stackAmount, price, delayTicks, handSlot;
-    private Checkbox fillHotbar, stopOnWrongItem;
+    private EditBox itemName, stackAmount, price, delayTicks, hotbarSlots;
+    private Checkbox stopOnWrongItem;
 
     public AhSellScreen() { super(Component.literal("ahsellmacro")); }
 
@@ -17,18 +17,20 @@ public final class AhSellScreen extends Screen {
     protected void init() {
         AhSellConfig c = AhSellConfig.load();
         int left = width / 2 - 150;
-        int y = height / 2 - 112;
+        int y = height / 2 - 105;
         itemName = field(left, y, "Item Name", c.itemName); y += 25;
-        stackAmount = field(left, y, "Stack Anzahl", Integer.toString(c.stackAmount)); y += 25;
+        stackAmount = field(left, y, "Exakte Stack-Anzahl", Integer.toString(c.stackAmount)); y += 25;
         price = field(left, y, "Preis", c.price); y += 25;
         delayTicks = field(left, y, "Delay in Ticks", Integer.toString(c.delayTicks)); y += 25;
-        handSlot = field(left, y, "Hand Slot (0-8)", Integer.toString(c.handSlot)); y += 29;
-        fillHotbar = Checkbox.builder(Component.literal("Hotbar füllen (nur leere Slots)"), font)
-                .pos(left, y).selected(c.fillHotbar).build();
-        addRenderableWidget(fillHotbar); y += 22;
-        stopOnWrongItem = Checkbox.builder(Component.literal("Stopp bei falschem Item in Hand"), font)
+        hotbarSlots = field(left, y, "Hotbar-Slots (1-9, z.B. 1-3)", 
+                c.hotbarSlots == null || c.hotbarSlots.isBlank() ? "1" : c.hotbarSlots);
+        y += 29;
+
+        stopOnWrongItem = Checkbox.builder(Component.literal("Bei belegten Slots stoppen"), font)
                 .pos(left, y).selected(c.stopOnWrongItem).build();
-        addRenderableWidget(stopOnWrongItem); y += 28;
+        addRenderableWidget(stopOnWrongItem);
+        y += 29;
+
         addRenderableWidget(Button.builder(Component.literal("START"), b -> {
             AhSellConfig updated = readConfig();
             if (updated != null) AhSellMod.start(updated);
@@ -56,14 +58,15 @@ public final class AhSellScreen extends Screen {
             c.stackAmount = parseInt(stackAmount.getValue());
             c.price = price.getValue().trim();
             c.delayTicks = parseInt(delayTicks.getValue());
-            c.handSlot = parseInt(handSlot.getValue());
-            c.fillHotbar = fillHotbar.selected();
+            c.hotbarSlots = hotbarSlots.getValue().trim();
+            AhSellConfig.parseHotbarSlots(c.hotbarSlots);
+            c.fillHotbar = true;
             c.stopOnWrongItem = stopOnWrongItem.selected();
-            if (c.stackAmount < 0 || c.delayTicks < 0 || c.handSlot < 0 || c.handSlot > 8)
+            if (c.stackAmount < 0 || c.delayTicks < 0)
                 throw new IllegalArgumentException();
             return c;
         } catch (Exception e) {
-            AhSellMod.stop("Ungültige Eingabe im Menü", false);
+            AhSellMod.stop("Ungültige Eingabe: Slots als 1-9, 1-3 oder 1,3,5 eingeben", false);
             return null;
         }
     }
@@ -75,7 +78,7 @@ public final class AhSellScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-        graphics.centeredText(font, title, width / 2, height / 2 - 137, 0xFFFFFFFF);
+        graphics.centeredText(font, title, width / 2, height / 2 - 130, 0xFFFFFFFF);
         graphics.text(font, Component.literal("Status: " + AhSellMod.getStatus()
                 + " | Verkaufte Stacks: " + AhSellMod.getSoldStacks()),
                 width / 2 - 150, height / 2 + 119, 0xFFFFFFFF);
