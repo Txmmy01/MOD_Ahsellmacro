@@ -2,97 +2,80 @@ package dev.txmmy.ahsellmacro;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+
 import java.math.BigDecimal;
 
 public final class AhSellScreen extends Screen {
-    private EditBox itemName, stackAmount, price, delayTicks, hotbarSlots;
-    private Checkbox stopOnWrongItem, allowPartialLastStack, fillHotbar;
+    private EditBox itemName;
+    private EditBox stackAmount;
+    private EditBox price;
+    private EditBox delayTicks;
+    private EditBox hotbarSlots;
 
-    public AhSellScreen() { super(Component.literal("ahsellmacro")); }
+    public AhSellScreen() {
+        super(Component.literal("ahsellmacro"));
+    }
 
     @Override
     protected void init() {
-        AhSellConfig c = AhSellConfig.load();
-        int left = width / 2 - 150;
-        int y = height / 2 - 130;
-        itemName = field(left, y, "Item Name", c.itemName); y += 22;
-        stackAmount = field(left, y, "Verkaufsmenge pro Stack", Integer.toString(c.stackAmount)); y += 22;
-        price = field(left, y, "Preis", c.price); y += 22;
-        delayTicks = field(left, y, "Delay in Ticks", Integer.toString(c.delayTicks)); y += 22;
-        hotbarSlots = field(left, y, "Hotbar-Slots (z.B. 1-3 oder 1,3,5)",
-                c.hotbarSlots == null || c.hotbarSlots.isBlank() ? "1-3" : c.hotbarSlots);
-        y += 23;
+        AhSellConfig config = AhSellConfig.load();
+        int left = width / 2 - 110;
+        int y = height / 2 - 82;
 
-        fillHotbar = Checkbox.builder(Component.literal("Hotbar automatisch aus Inventar auffüllen"), font)
-                .pos(left, y).selected(c.fillHotbar).build();
-        addRenderableWidget(fillHotbar);
-        y += 21;
+        itemName = field(left, y, "Item (Name oder minecraft:id)", config.itemName); y += 25;
+        stackAmount = field(left, y, "Menge pro Verkauf", Integer.toString(config.stackAmount)); y += 25;
+        price = field(left, y, "Preis", config.price); y += 25;
+        hotbarSlots = field(left, y, "Hotbar-Slots (z.B. 1-3)", config.hotbarSlots); y += 25;
+        delayTicks = field(left, y, "Wartezeit (Ticks)", Integer.toString(config.delayTicks)); y += 31;
 
-        stopOnWrongItem = Checkbox.builder(Component.literal("Bei fremdem Item im Ziel-Slot stoppen"), font)
-                .pos(left, y).selected(c.stopOnWrongItem).build();
-        addRenderableWidget(stopOnWrongItem);
-        y += 21;
-        allowPartialLastStack = Checkbox.builder(Component.literal("Letzten unvollständigen Stack verkaufen"), font)
-                .pos(left, y).selected(c.allowPartialLastStack).build();
-        addRenderableWidget(allowPartialLastStack);
-        y += 24;
-
-        addRenderableWidget(Button.builder(Component.literal("START"), b -> {
+        addRenderableWidget(Button.builder(Component.literal("Start"), button -> {
             AhSellConfig updated = readConfig();
             if (updated != null) AhSellMod.start(updated);
-        }).bounds(left, y, 95, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("STOPP"), b ->
-                AhSellMod.stop("Manuell gestoppt", false)).bounds(left + 105, y, 95, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Speichern"), b -> {
+        }).bounds(left, y, 68, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Stop"), button ->
+                AhSellMod.stop("Manuell gestoppt", false)).bounds(left + 74, y, 68, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Speichern"), button -> {
             AhSellConfig updated = readConfig();
             if (updated != null) updated.save();
-        }).bounds(left + 210, y, 90, 20).build());
+        }).bounds(left + 148, y, 72, 20).build());
     }
 
-    private EditBox field(int x, int y, String label, String value) {
-        EditBox box = new EditBox(font, x, y, 300, 18, Component.literal(label));
-        box.setHint(Component.literal(label));
-        box.setValue(value);
+    private EditBox field(int x, int y, String hint, String value) {
+        EditBox box = new EditBox(font, x, y, 220, 20, Component.literal(hint));
+        box.setHint(Component.literal(hint));
+        box.setValue(value == null ? "" : value);
         addRenderableWidget(box);
         return box;
     }
 
     private AhSellConfig readConfig() {
         try {
-            AhSellConfig c = new AhSellConfig();
-            c.itemName = itemName.getValue().trim();
-            c.stackAmount = parseInt(stackAmount.getValue());
-            c.price = price.getValue().trim();
-            c.delayTicks = parseInt(delayTicks.getValue());
-            c.hotbarSlots = hotbarSlots.getValue().trim();
-            AhSellConfig.parseHotbarSlots(c.hotbarSlots);
-            c.fillHotbar = fillHotbar.selected();
-            c.stopOnWrongItem = stopOnWrongItem.selected();
-            c.allowPartialLastStack = allowPartialLastStack.selected();
-            if (c.stackAmount <= 0 || c.delayTicks < 0 || new BigDecimal(c.price).signum() <= 0)
-                throw new IllegalArgumentException();
-            return c;
-        } catch (Exception e) {
-            AhSellMod.stop("Eingaben prüfen: Menge/Preis > 0, Delay >= 0, Slots 1-9", false);
+            AhSellConfig config = AhSellConfig.load();
+            config.itemName = itemName.getValue().trim();
+            config.stackAmount = Integer.parseInt(stackAmount.getValue().trim());
+            config.price = new BigDecimal(price.getValue().trim()).stripTrailingZeros().toPlainString();
+            config.hotbarSlots = hotbarSlots.getValue().trim();
+            config.delayTicks = Integer.parseInt(delayTicks.getValue().trim());
+            AhSellConfig.parseHotbarSlots(config.hotbarSlots);
+            if (config.itemName.isBlank() || config.stackAmount <= 0 || config.delayTicks < 0
+                    || new BigDecimal(config.price).signum() <= 0) throw new IllegalArgumentException();
+            return config;
+        } catch (Exception exception) {
+            AhSellMod.stop("Eingaben prüfen: Item, Menge, Preis, Slots und Wartezeit", false);
             return null;
         }
-    }
-
-    private static int parseInt(String value) {
-        return value.isBlank() ? 0 : Integer.parseInt(value.trim());
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-        graphics.centeredText(font, title, width / 2, height / 2 - 151, 0xFFFFFFFF);
-        graphics.text(font, Component.literal("Status: " + AhSellMod.getStatus()
-                + " | Verkaufte Stacks: " + AhSellMod.getSoldStacks()),
-                width / 2 - 150, height / 2 + 124, 0xFFFFFFFF);
+        graphics.centeredText(font, title, width / 2, height / 2 - 108, 0xFFFFFFFF);
+        graphics.centeredText(font, Component.literal("O zum Öffnen"), width / 2, height / 2 + 83, 0xFFAAAAAA);
+        graphics.centeredText(font, Component.literal(AhSellMod.getStatus()
+                + "  |  Verkäufe: " + AhSellMod.getSoldStacks()), width / 2, height / 2 + 98, 0xFFFFFFFF);
     }
 
     @Override
