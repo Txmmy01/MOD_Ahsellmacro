@@ -132,7 +132,12 @@ public final class AhSellMod implements ClientModInitializer {
             if (i == destinationSlot) continue;
             if (i < 9 && isPrepared(i)) continue;
             ItemStack stack = player.getInventory().getItem(i);
-            if (!stack.isEmpty() && stack.getItem() == target) total += stack.getCount();
+            ItemStack destination = destinationSlot >= 0
+                    ? player.getInventory().getItem(destinationSlot) : ItemStack.EMPTY;
+            if (!stack.isEmpty() && stack.getItem() == target
+                    && (destination.isEmpty() || ItemStack.isSameItemSameComponents(stack, destination))) {
+                total += stack.getCount();
+            }
         }
         return total;
     }
@@ -141,12 +146,16 @@ public final class AhSellMod implements ClientModInitializer {
         // Prefer main inventory, then other hotbar slots. Prepared slots are reserved for selling.
         for (int i = 9; i < 36; i++) {
             ItemStack stack = player.getInventory().getItem(i);
-            if (!stack.isEmpty() && stack.getItem() == target) return i;
+            ItemStack destination = player.getInventory().getItem(destinationSlot);
+            if (!stack.isEmpty() && stack.getItem() == target
+                    && (destination.isEmpty() || ItemStack.isSameItemSameComponents(stack, destination))) return i;
         }
         for (int i = 0; i < 9; i++) {
             if (i == destinationSlot || isPrepared(i)) continue;
             ItemStack stack = player.getInventory().getItem(i);
-            if (!stack.isEmpty() && stack.getItem() == target) return i;
+            ItemStack destination = player.getInventory().getItem(destinationSlot);
+            if (!stack.isEmpty() && stack.getItem() == target
+                    && (destination.isEmpty() || ItemStack.isSameItemSameComponents(stack, destination))) return i;
         }
         return -1;
     }
@@ -241,6 +250,10 @@ public final class AhSellMod implements ClientModInitializer {
         }
         if (amount <= 0 || CONFIG.delayTicks < 0) {
             stop("Stack-Anzahl muss positiv sein; Delay darf nicht negativ sein", true);
+            return;
+        }
+        if (amount > new ItemStack(target).getMaxStackSize()) {
+            stop("Die eingestellte Verkaufsmenge überschreitet die maximale Stack-Größe dieses Items", true);
             return;
         }
         if (!player.inventoryMenu.getCarried().isEmpty() && assemblySourceMenuSlot < 0) {
