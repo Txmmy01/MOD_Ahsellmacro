@@ -41,7 +41,7 @@ jobs:
           gradle --version
 
       - name: Build with Gradle
-        run: gradle --no-daemon --refresh-dependencies --stacktrace build
+        run: gradle --no-daemon --stacktrace build
 
       - name: Upload mod JAR
         if: success()
