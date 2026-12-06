@@ -170,6 +170,12 @@ public final class AhSellMod implements ClientModInitializer {
             return true;
         }
 
+        if (destination.getCount() >= assemblyTargetCount && !cursor.isEmpty() && assemblySourceMenuSlot >= 0) {
+            // The requested amount is in the destination; put the unused remainder back.
+            click(client, player, assemblySourceMenuSlot, 0);
+            assemblySourceMenuSlot = -1;
+            return true;
+        }
         if (destination.getCount() >= assemblyTargetCount || (cursor.isEmpty() && assemblySourceMenuSlot < 0
                 && destination.getCount() > 0 && destination.getItem() != target)) {
             finishAssembly(player);
@@ -342,11 +348,13 @@ public final class AhSellMod implements ClientModInitializer {
             }
 
             // No prepared stack remains. Try preparing another configured slot; otherwise finish.
-            boolean hasMore = countAvailable(player, target, -1) > 0;
-            if (hasMore && prepareIndex < slots.size()) {
+            int remainingItems = countAvailable(player, target, -1);
+            boolean canPrepareAnother = remainingItems >= amount
+                    || (CONFIG.allowPartialLastStack && remainingItems > 0);
+            if (canPrepareAnother && prepareIndex < slots.size()) {
                 phase = Phase.PREPARE;
             } else {
-                stop("Fertig – keine weiteren passenden Items vorhanden", true);
+                stop("Fertig – keine weitere Verkaufsmenge vorhanden", true);
             }
         }
     }
