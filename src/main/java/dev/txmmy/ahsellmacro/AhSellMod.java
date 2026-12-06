@@ -254,6 +254,11 @@ public final class AhSellMod implements ClientModInitializer {
             stop("Stack-Anzahl muss positiv sein; Delay darf nicht negativ sein", true);
             return;
         }
+        Item target = ItemFinder.getItemFromName(CONFIG.itemName);
+        if (target == null) {
+            stop("Item nicht gefunden: " + CONFIG.itemName, true);
+            return;
+        }
         if (amount > new ItemStack(target).getMaxStackSize()) {
             stop("Die eingestellte Verkaufsmenge überschreitet die maximale Stack-Größe dieses Items", true);
             return;
@@ -263,12 +268,6 @@ public final class AhSellMod implements ClientModInitializer {
             return;
         }
         if (ticksSinceAction++ < CONFIG.delayTicks) return;
-
-        Item target = ItemFinder.getItemFromName(CONFIG.itemName);
-        if (target == null) {
-            stop("Item nicht gefunden: " + CONFIG.itemName, true);
-            return;
-        }
 
         if (awaitingSale) {
             ItemStack current = player.getInventory().getItem(pendingSlot);
