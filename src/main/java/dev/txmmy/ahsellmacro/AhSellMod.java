@@ -134,6 +134,13 @@ public final class AhSellMod implements ClientModInitializer {
         return preparedSlots.contains(hotbarSlot);
     }
 
+    // Only sell plain vanilla stacks. Custom names, enchantments, lore and other
+    // non-default components must not be silently listed as ordinary items.
+    private static boolean isPlainTarget(ItemStack stack, Item target) {
+        return !stack.isEmpty() && stack.getItem() == target
+                && ItemStack.isSameItemSameComponents(stack, new ItemStack(target));
+    }
+
     private static int countAvailable(LocalPlayer player, Item target, int destinationSlot) {
         int total = 0;
         for (int i = 0; i < 36; i++) {
@@ -142,7 +149,7 @@ public final class AhSellMod implements ClientModInitializer {
             ItemStack stack = player.getInventory().getItem(i);
             ItemStack destination = destinationSlot >= 0
                     ? player.getInventory().getItem(destinationSlot) : ItemStack.EMPTY;
-            if (!stack.isEmpty() && stack.getItem() == target
+            if (isPlainTarget(stack, target)
                     && (destination.isEmpty() || ItemStack.isSameItemSameComponents(stack, destination))) {
                 total += stack.getCount();
             }
@@ -155,7 +162,7 @@ public final class AhSellMod implements ClientModInitializer {
         for (int i = 9; i < 36; i++) {
             ItemStack stack = player.getInventory().getItem(i);
             ItemStack destination = player.getInventory().getItem(destinationSlot);
-            if (!stack.isEmpty() && stack.getItem() == target
+            if (isPlainTarget(stack, target)
                     && (destination.isEmpty() || ItemStack.isSameItemSameComponents(stack, destination))) return i;
         }
         for (int i = 0; i < 9; i++) {
@@ -182,7 +189,7 @@ public final class AhSellMod implements ClientModInitializer {
         ItemStack cursor = player.inventoryMenu.getCarried();
         ItemStack destination = player.getInventory().getItem(assemblyDestSlot);
 
-        if (!cursor.isEmpty() && cursor.getItem() != target) {
+        if (!cursor.isEmpty() && !isPlainTarget(cursor, target)) {
             stop("Fremdes Item auf dem Cursor – bitte Inventar prüfen", true);
             return true;
         }
@@ -291,7 +298,7 @@ public final class AhSellMod implements ClientModInitializer {
 
         if (awaitingSale) {
             ItemStack current = player.getInventory().getItem(pendingSlot);
-            if (current.isEmpty() || current.getItem() != pendingItem || current.getCount() < pendingCount) {
+            if (!isPlainTarget(current, pendingItem) || current.getCount() < pendingCount) {
                 awaitingSale = false;
                 preparedSlots.remove(Integer.valueOf(pendingSlot));
                 int oldIndex = selectedSlots.indexOf(pendingSlot);
@@ -324,7 +331,7 @@ public final class AhSellMod implements ClientModInitializer {
                     continue;
                 }
                 ItemStack existing = player.getInventory().getItem(slot);
-                if (!existing.isEmpty() && existing.getItem() != target) {
+                if (!existing.isEmpty() && !isPlainTarget(existing, target)) {
                     if (CONFIG.stopOnWrongItem) {
                         stop("Hotbar-Slot " + (slot + 1) + " ist mit einem anderen Item belegt", true);
                         return;
@@ -333,7 +340,7 @@ public final class AhSellMod implements ClientModInitializer {
                     continue; // never overwrite an occupied slot
                 }
                 if (!CONFIG.fillHotbar) {
-                    if (existing.getItem() == target && existing.getCount() == amount) {
+                    if (isPlainTarget(existing, target) && existing.getCount() == amount) {
                         preparedSlots.add(slot);
                     }
                     prepareIndex++;
@@ -395,7 +402,7 @@ public final class AhSellMod implements ClientModInitializer {
                 int slot = slots.get((sellIndex + offset) % slots.size());
                 if (!isPrepared(slot)) continue;
                 ItemStack stack = player.getInventory().getItem(slot);
-                if (stack.isEmpty() || stack.getItem() != target) {
+                if (!isPlainTarget(stack, target)) {
                     preparedSlots.remove(Integer.valueOf(slot));
                     continue;
                 }
