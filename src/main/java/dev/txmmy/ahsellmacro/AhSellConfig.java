@@ -3,6 +3,7 @@ package dev.txmmy.ahsellmacro;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
+
 import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
@@ -17,17 +18,13 @@ public final class AhSellConfig {
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("ahsell.json");
 
     public String itemName = "";
-    // Number of items prepared per auction-house listing.
     public int stackAmount = 64;
     public String price = "";
     public int delayTicks = 2;
-
-    // 1-based hotbar slots; accepts "1", "1-3" or "1,3,5".
     public String hotbarSlots = "1-3";
     public int handSlot = 0; // legacy config migration
     public boolean fillHotbar = true;
-    public boolean stopOnWrongItem = false;
-    // If true, the final listing may contain fewer items than stackAmount.
+    public boolean stopOnWrongItem = true;
     public boolean allowPartialLastStack = false;
 
     public static AhSellConfig load() {
@@ -39,9 +36,8 @@ public final class AhSellConfig {
         try (Reader reader = Files.newBufferedReader(FILE)) {
             AhSellConfig loaded = GSON.fromJson(reader, AhSellConfig.class);
             if (loaded == null) loaded = new AhSellConfig();
-            if (loaded.hotbarSlots == null || loaded.hotbarSlots.isBlank()) {
+            if (loaded.hotbarSlots == null || loaded.hotbarSlots.isBlank())
                 loaded.hotbarSlots = Integer.toString(Math.max(0, Math.min(8, loaded.handSlot)) + 1);
-            }
             return loaded;
         } catch (Exception exception) {
             AhSellMod.LOGGER.error("Could not load ahsell.json", exception);
@@ -57,19 +53,19 @@ public final class AhSellConfig {
             if (token.isEmpty()) throw new IllegalArgumentException("Leerer Slot-Eintrag");
             int dash = token.indexOf('-');
             if (dash >= 0) {
-                if (dash != token.lastIndexOf('-')) throw new IllegalArgumentException("Ungültiger Slot-Bereich: " + token);
+                if (dash != token.lastIndexOf('-')) throw new IllegalArgumentException("Ungültiger Slot-Bereich");
                 int first = Integer.parseInt(token.substring(0, dash).trim());
                 int last = Integer.parseInt(token.substring(dash + 1).trim());
                 if (first < 1 || last > 9 || first > last)
-                    throw new IllegalArgumentException("Slot-Bereich muss zwischen 1 und 9 liegen: " + token);
+                    throw new IllegalArgumentException("Slots müssen zwischen 1 und 9 liegen");
                 for (int slot = first; slot <= last; slot++) slots.add(slot - 1);
             } else {
                 int slot = Integer.parseInt(token);
-                if (slot < 1 || slot > 9) throw new IllegalArgumentException("Hotbar-Slots müssen zwischen 1 und 9 liegen");
+                if (slot < 1 || slot > 9) throw new IllegalArgumentException("Slots müssen zwischen 1 und 9 liegen");
                 slots.add(slot - 1);
             }
         }
-        if (slots.isEmpty()) throw new IllegalArgumentException("Keine gültigen Slots");
+        if (slots.isEmpty()) throw new IllegalArgumentException("Keine Slots ausgewählt");
         return new ArrayList<>(slots);
     }
 
