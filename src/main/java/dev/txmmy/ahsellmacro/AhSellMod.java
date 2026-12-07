@@ -46,6 +46,7 @@ public final class AhSellMod implements ClientModInitializer {
     private static boolean awaitingSale;
     private static int pendingSlot = -1;
     private static int pendingCount;
+    private static int pendingTotalCount;
     private static Item pendingItem;
     private static int pendingTicks;
 
@@ -106,6 +107,7 @@ public final class AhSellMod implements ClientModInitializer {
         resolvedTarget = ItemFinder.getItemFromName(CONFIG.itemName);
         pendingSlot = -1;
         pendingItem = null;
+        pendingTotalCount = 0;
         pendingTicks = 0;
         preparedSlots.clear();
         assemblyDestSlot = -1;
@@ -150,6 +152,7 @@ public final class AhSellMod implements ClientModInitializer {
         sendSellCommandNextTick = false;
         pendingSlot = -1;
         pendingItem = null;
+        pendingTotalCount = 0;
         assemblyDestSlot = -1;
         assemblySourceMenuSlot = -1;
         activeLevel = null;
@@ -174,6 +177,15 @@ public final class AhSellMod implements ClientModInitializer {
     private static boolean isPlainTarget(ItemStack stack, Item target) {
         return !stack.isEmpty() && stack.getItem() == target
                 && ItemStack.isSameItemSameComponents(stack, new ItemStack(target));
+    }
+
+    private static int countPlainTarget(LocalPlayer player, Item target) {
+        int total = 0;
+        for (int i = 0; i < 36; i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (isPlainTarget(stack, target)) total += stack.getCount();
+        }
+        return total;
     }
 
     private static int countAvailable(LocalPlayer player, Item target, int destinationSlot) {
@@ -324,7 +336,8 @@ public final class AhSellMod implements ClientModInitializer {
 
         if (awaitingSale) {
             ItemStack current = player.getInventory().getItem(pendingSlot);
-            if (current.isEmpty() || (isPlainTarget(current, pendingItem) && current.getCount() < pendingCount)) {
+            int currentTotalCount = countPlainTarget(player, pendingItem);
+            if (currentTotalCount < pendingTotalCount) {
                 awaitingSale = false;
                 preparedSlots.remove(Integer.valueOf(pendingSlot));
                 int oldIndex = selectedSlots.indexOf(pendingSlot);
@@ -336,7 +349,7 @@ public final class AhSellMod implements ClientModInitializer {
                 soldStacks++;
                 ticksSinceAction = 0;
                 status = "Verkauft: " + soldStacks;
-            } else if (!isPlainTarget(current, pendingItem)) {
+            } else if (!isPlainTarget(current, pendingItem) || current.getCount() != pendingCount) {
                 stop("Inventar während Verkaufsbestätigung unerwartet verändert – bitte prüfen", true);
                 return;
             } else if (++pendingTicks > Math.max(200, CONFIG.delayTicks * 10)) {
@@ -434,6 +447,7 @@ public final class AhSellMod implements ClientModInitializer {
                 pendingSlot = slot;
                 pendingItem = target;
                 pendingCount = stack.getCount();
+                pendingTotalCount = countPlainTarget(player, target);
                 sendSellCommandNextTick = true;
                 ticksSinceAction = 0;
                 status = "Slot " + (slot + 1) + " ausgewählt ...";
