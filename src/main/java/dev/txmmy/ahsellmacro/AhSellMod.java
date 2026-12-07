@@ -46,6 +46,7 @@ public final class AhSellMod implements ClientModInitializer {
     private static boolean awaitingSale;
     private static int pendingSlot = -1;
     private static int pendingCount;
+    private static int pendingTotalCount;
     private static Item pendingItem;
     private static int pendingTicks;
 
@@ -67,6 +68,36 @@ public final class AhSellMod implements ClientModInitializer {
     public static String getStatus() { return status; }
 
     public static void start(AhSellConfig config) {
+        Minecraft client = Minecraft.getInstance();
+        if (running) {
+            status = "Makro läuft bereits – zuerst stoppen";
+            return;
+        }
+        if (client.player == null || client.level == null) {
+            status = "Start nur in einer geladenen Welt möglich";
+            return;
+        }
+        if (!client.player.inventoryMenu.getCarried().isEmpty()) {
+            status = "Start verweigert: Cursor ist nicht leer";
+            return;
+        }
+        final List<Integer> validatedSlots;
+        try {
+            validatedSlots = AhSellConfig.parseHotbarSlots(config.hotbarSlots);
+            if (config.itemName == null || config.itemName.isBlank()
+                    || config.stackAmount <= 0 || config.delayTicks < 0
+                    || config.price == null || new BigDecimal(config.price.trim()).signum() <= 0) {
+                throw new IllegalArgumentException("Invalid configuration");
+            }
+        } catch (Exception exception) {
+            status = "Ungültige Einstellungen – Eingaben prüfen";
+            return;
+        }
+        Item validatedTarget = ItemFinder.getItemFromName(config.itemName);
+        if (validatedTarget == null) {
+            status = "Item nicht gefunden: " + config.itemName;
+            return;
+        }
         CONFIG = config;
         CONFIG.save();
         soldStacks = 0;
@@ -76,6 +107,7 @@ public final class AhSellMod implements ClientModInitializer {
         resolvedTarget = ItemFinder.getItemFromName(CONFIG.itemName);
         pendingSlot = -1;
         pendingItem = null;
+        pendingTotalCount = 0;
         pendingTicks = 0;
         preparedSlots.clear();
         assemblyDestSlot = -1;
@@ -83,12 +115,8 @@ public final class AhSellMod implements ClientModInitializer {
         prepareIndex = 0;
         sellIndex = 0;
         phase = Phase.PREPARE;
-        try {
-            selectedSlots = AhSellConfig.parseHotbarSlots(CONFIG.hotbarSlots);
-        } catch (Exception e) {
-            selectedSlots = List.of();
-        }
-        activeLevel = Minecraft.getInstance().level;
+        selectedSlots = validatedSlots;
+        activeLevel = client.level;
         running = true;
         status = "Inventar wird vorbereitet ...";
     }
@@ -96,10 +124,34 @@ public final class AhSellMod implements ClientModInitializer {
     public static void stop(String reason, boolean notify) {
         boolean wasRunning = running;
         Minecraft client = Minecraft.getInstance();
-        if (client.player != null && assemblySourceMenuSlot >= 0
-                && !client.player.inventoryMenu.getCarried().isEmpty()) {
-            client.gameMode.handleContainerInput(client.player.inventoryMenu.containerId,
-                    assemblySourceMenuSlot, 0, ContainerInput.PICKUP, client.player);
+        if (client.player != null && client.gameMode != null
+                && !client.player.containerMenu.getCarried().isEmpty()) {
+            // Only click inventory-menu slots when that menu is actually open. Slot indices
+            // differ for chests and other containers, so guessing here could move/overwrite items.
+            if (client.player.containerMenu == client.player.inventoryMenu) {
+                int returnMenuSlot = -1;
+                if (assemblySourceMenuSlot >= 0
+                        && client.player.inventoryMenu.getSlot(assemblySourceMenuSlot).getItem().isEmpty()) {
+                    returnMenuSlot = assemblySourceMenuSlot;
+                } else {
+                    for (int inventoryIndex = 0; inventoryIndex < 36; inventoryIndex++) {
+                        int candidate = menuSlotForInventoryIndex(inventoryIndex);
+                        if (client.player.inventoryMenu.getSlot(candidate).getItem().isEmpty()) {
+                            returnMenuSlot = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (returnMenuSlot >= 0) {
+                    client.gameMode.handleContainerInput(client.player.inventoryMenu.containerId,
+                            returnMenuSlot, 0, ContainerInput.PICKUP, client.player);
+                } else {
+                    LOGGER.error("No empty inventory slot available; cursor stack was left untouched");
+                }
+            } else {
+                LOGGER.warn("Macro stopped while another container was open; cursor stack was left untouched. Place it manually.");
+                reason += " – Cursor-Stack bitte manuell ablegen";
+            }
         }
         running = false;
         ticksSinceAction = 0;
@@ -107,6 +159,7 @@ public final class AhSellMod implements ClientModInitializer {
         sendSellCommandNextTick = false;
         pendingSlot = -1;
         pendingItem = null;
+        pendingTotalCount = 0;
         assemblyDestSlot = -1;
         assemblySourceMenuSlot = -1;
         activeLevel = null;
@@ -131,6 +184,15 @@ public final class AhSellMod implements ClientModInitializer {
     private static boolean isPlainTarget(ItemStack stack, Item target) {
         return !stack.isEmpty() && stack.getItem() == target
                 && ItemStack.isSameItemSameComponents(stack, new ItemStack(target));
+    }
+
+    private static int countPlainTarget(LocalPlayer player, Item target) {
+        int total = 0;
+        for (int i = 0; i < 36; i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (isPlainTarget(stack, target)) total += stack.getCount();
+        }
+        return total;
     }
 
     private static int countAvailable(LocalPlayer player, Item target, int destinationSlot) {
@@ -281,7 +343,15 @@ public final class AhSellMod implements ClientModInitializer {
 
         if (awaitingSale) {
             ItemStack current = player.getInventory().getItem(pendingSlot);
-            if (!isPlainTarget(current, pendingItem) || current.getCount() < pendingCount) {
+            int currentTotalCount = countPlainTarget(player, pendingItem);
+            int slotCountNow = isPlainTarget(current, pendingItem) ? current.getCount() : 0;
+            int selectedSlotDecrease = pendingCount - slotCountNow;
+            int inventoryTotalDecrease = pendingTotalCount - currentTotalCount;
+
+            // Confirm only when the selected stack itself decreased AND the inventory-wide
+            // decrease accounts for at least that same amount. A different stack disappearing
+            // must never be mistaken for this sale.
+            if (selectedSlotDecrease > 0 && inventoryTotalDecrease >= selectedSlotDecrease) {
                 awaitingSale = false;
                 preparedSlots.remove(Integer.valueOf(pendingSlot));
                 int oldIndex = selectedSlots.indexOf(pendingSlot);
@@ -290,11 +360,12 @@ public final class AhSellMod implements ClientModInitializer {
                 phase = Phase.PREPARE;
                 pendingSlot = -1;
                 pendingItem = null;
+                pendingTotalCount = 0;
                 soldStacks++;
                 ticksSinceAction = 0;
                 status = "Verkauft: " + soldStacks;
-            } else if (++pendingTicks > Math.max(100, CONFIG.delayTicks * 6)) {
-                stop("Verkauf nicht bestätigt – Stack blieb unverändert", true);
+            } else if (++pendingTicks > Math.max(200, CONFIG.delayTicks * 10)) {
+                stop("Verkauf nicht eindeutig bestätigt – Inventar prüfen", true);
             }
             return;
         }
@@ -318,7 +389,11 @@ public final class AhSellMod implements ClientModInitializer {
                     continue;
                 }
                 if (!CONFIG.fillHotbar) {
-                    if (isPlainTarget(existing, target) && existing.getCount() == amount) preparedSlots.add(slot);
+                    if (isPlainTarget(existing, target)
+                            && (existing.getCount() == amount
+                            || (CONFIG.allowPartialLastStack && existing.getCount() > 0))) {
+                        preparedSlots.add(slot);
+                    }
                     prepareIndex++;
                     continue;
                 }
@@ -384,6 +459,7 @@ public final class AhSellMod implements ClientModInitializer {
                 pendingSlot = slot;
                 pendingItem = target;
                 pendingCount = stack.getCount();
+                pendingTotalCount = countPlainTarget(player, target);
                 sendSellCommandNextTick = true;
                 ticksSinceAction = 0;
                 status = "Slot " + (slot + 1) + " ausgewählt ...";
