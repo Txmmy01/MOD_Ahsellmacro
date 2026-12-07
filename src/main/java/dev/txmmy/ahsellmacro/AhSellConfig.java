@@ -40,8 +40,17 @@ public final class AhSellConfig {
                 loaded.hotbarSlots = Integer.toString(Math.max(0, Math.min(8, loaded.handSlot)) + 1);
             return loaded;
         } catch (Exception exception) {
-            AhSellMod.LOGGER.error("Could not load ahsell.json", exception);
-            return new AhSellConfig();
+            AhSellMod.LOGGER.error("Could not load ahsell.json; preserving the damaged file and recreating defaults", exception);
+            try {
+                Path backup = FILE.resolveSibling(FILE.getFileName() + ".corrupt");
+                Files.copy(FILE, backup, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                AhSellConfig defaults = new AhSellConfig();
+                defaults.save();
+                return defaults;
+            } catch (IOException backupException) {
+                AhSellMod.LOGGER.error("Could not back up damaged ahsell.json", backupException);
+                return new AhSellConfig();
+            }
         }
     }
 
