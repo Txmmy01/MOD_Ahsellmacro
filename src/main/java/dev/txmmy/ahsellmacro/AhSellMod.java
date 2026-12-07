@@ -92,6 +92,11 @@ public final class AhSellMod implements ClientModInitializer {
             status = "Ungültige Einstellungen – Eingaben prüfen";
             return;
         }
+        Item validatedTarget = ItemFinder.getItemFromName(config.itemName);
+        if (validatedTarget == null) {
+            status = "Item nicht gefunden: " + config.itemName;
+            return;
+        }
         CONFIG = config;
         CONFIG.save();
         soldStacks = 0;
