@@ -125,25 +125,32 @@ public final class AhSellMod implements ClientModInitializer {
         boolean wasRunning = running;
         Minecraft client = Minecraft.getInstance();
         if (client.player != null && client.gameMode != null
-                && !client.player.inventoryMenu.getCarried().isEmpty()) {
-            int returnMenuSlot = -1;
-            if (assemblySourceMenuSlot >= 0
-                    && client.player.inventoryMenu.getSlot(assemblySourceMenuSlot).getItem().isEmpty()) {
-                returnMenuSlot = assemblySourceMenuSlot;
-            } else {
-                for (int inventoryIndex = 0; inventoryIndex < 36; inventoryIndex++) {
-                    int candidate = menuSlotForInventoryIndex(inventoryIndex);
-                    if (client.player.inventoryMenu.getSlot(candidate).getItem().isEmpty()) {
-                        returnMenuSlot = candidate;
-                        break;
+                && !client.player.containerMenu.getCarried().isEmpty()) {
+            // Only click inventory-menu slots when that menu is actually open. Slot indices
+            // differ for chests and other containers, so guessing here could move/overwrite items.
+            if (client.player.containerMenu == client.player.inventoryMenu) {
+                int returnMenuSlot = -1;
+                if (assemblySourceMenuSlot >= 0
+                        && client.player.inventoryMenu.getSlot(assemblySourceMenuSlot).getItem().isEmpty()) {
+                    returnMenuSlot = assemblySourceMenuSlot;
+                } else {
+                    for (int inventoryIndex = 0; inventoryIndex < 36; inventoryIndex++) {
+                        int candidate = menuSlotForInventoryIndex(inventoryIndex);
+                        if (client.player.inventoryMenu.getSlot(candidate).getItem().isEmpty()) {
+                            returnMenuSlot = candidate;
+                            break;
+                        }
                     }
                 }
-            }
-            if (returnMenuSlot >= 0) {
-                client.gameMode.handleContainerInput(client.player.inventoryMenu.containerId,
-                        returnMenuSlot, 0, ContainerInput.PICKUP, client.player);
+                if (returnMenuSlot >= 0) {
+                    client.gameMode.handleContainerInput(client.player.inventoryMenu.containerId,
+                            returnMenuSlot, 0, ContainerInput.PICKUP, client.player);
+                } else {
+                    LOGGER.error("No empty inventory slot available; cursor stack was left untouched");
+                }
             } else {
-                LOGGER.error("Could not safely return cursor stack while stopping; leaving it on cursor");
+                LOGGER.warn("Macro stopped while another container was open; cursor stack was left untouched. Place it manually.");
+                reason += " – Cursor-Stack bitte manuell ablegen";
             }
         }
         running = false;
@@ -337,7 +344,14 @@ public final class AhSellMod implements ClientModInitializer {
         if (awaitingSale) {
             ItemStack current = player.getInventory().getItem(pendingSlot);
             int currentTotalCount = countPlainTarget(player, pendingItem);
-            if (currentTotalCount < pendingTotalCount) {
+            int slotCountNow = isPlainTarget(current, pendingItem) ? current.getCount() : 0;
+            int selectedSlotDecrease = pendingCount - slotCountNow;
+            int inventoryTotalDecrease = pendingTotalCount - currentTotalCount;
+
+            // Confirm only when the selected stack itself decreased AND the inventory-wide
+            // decrease accounts for at least that same amount. A different stack disappearing
+            // must never be mistaken for this sale.
+            if (selectedSlotDecrease > 0 && inventoryTotalDecrease >= selectedSlotDecrease) {
                 awaitingSale = false;
                 preparedSlots.remove(Integer.valueOf(pendingSlot));
                 int oldIndex = selectedSlots.indexOf(pendingSlot);
@@ -346,14 +360,12 @@ public final class AhSellMod implements ClientModInitializer {
                 phase = Phase.PREPARE;
                 pendingSlot = -1;
                 pendingItem = null;
+                pendingTotalCount = 0;
                 soldStacks++;
                 ticksSinceAction = 0;
                 status = "Verkauft: " + soldStacks;
-            } else if (!isPlainTarget(current, pendingItem) || current.getCount() != pendingCount) {
-                stop("Inventar während Verkaufsbestätigung unerwartet verändert – bitte prüfen", true);
-                return;
             } else if (++pendingTicks > Math.max(200, CONFIG.delayTicks * 10)) {
-                stop("Verkauf nicht bestätigt – Stack blieb unverändert", true);
+                stop("Verkauf nicht eindeutig bestätigt – Inventar prüfen", true);
             }
             return;
         }
